@@ -3,7 +3,13 @@ import './style.css';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+}) : null;
 const storageKey = 'daywell-demo-v1';
 const palettes = [
   { name: 'Cloud blue', color: '#78aee8' },
@@ -159,6 +165,7 @@ function render() {
           <label class="field-label" for="display-name">Name shown to Daywell members</label>
           <div class="display-name-row"><input id="display-name" class="text-input" maxlength="32" value="${escapeHtml(state.displayName)}" placeholder="Your display name" /><button type="button" class="button button-primary" data-action="save-profile">Save name</button></div>
           <p class="name-privacy">Your email address is never shown to other members.</p>
+          ${supabase ? `<div class="account-session"><span>${icon('verified_user')} Signed in as ${escapeHtml(user?.email || 'Daywell member')}. You’ll stay signed in on this device until you sign out.</span><button type="button" class="button button-quiet" data-action="sign-out">${icon('logout')} Sign out</button></div>` : ''}
           <div class="palette-list">${palettes.map((palette) => `<button type="button" class="palette-choice ${state.theme === palette.color ? 'selected' : ''}" data-theme="${palette.color}" aria-label="${palette.name}" title="${palette.name}"><span style="--swatch:${palette.color}"></span>${palette.name}${state.theme === palette.color ? icon('check') : ''}</button>`).join('')}</div>
         </form>
       </dialog>
@@ -332,7 +339,7 @@ function renderFeedbackView() {
 
 function renderAuth(message = '') {
   app.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><span class="brand-mark">${icon('water_drop')}</span><span class="brand-name">daywell</span></a><div class="auth-copy"><div class="eyebrow">A GENTLER KIND OF JOURNAL</div><h1>Make a little room<br />for <span>your whole self.</span></h1><p>A page for every day. Notice what matters, honour how you feel, and find connection in the moments we share.</p><div class="auth-quote"><span>“</span><p>You don’t have to have it all figured out. You just have to show up as you are.</p></div></div><div class="auth-art"><span class="art-sun"></span><span class="art-curve"></span><span class="art-flower">✿</span><span class="art-star">✦</span></div></section>
-  <section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">YOUR SPACE IS WAITING</div><h2 id="auth-title">Welcome back</h2><p id="auth-description">Sign in to pick up where you left off.</p><form id="auth-form"><div id="auth-name-wrap" hidden><label class="field-label" for="auth-name">Display name</label><input id="auth-name" name="display_name" type="text" class="text-input" maxlength="32" autocomplete="nickname" placeholder="What should members call you?" /></div><label class="field-label" for="auth-email">Email address</label><input id="auth-email" name="email" type="email" class="text-input" autocomplete="email" placeholder="you@example.com" required /><label class="field-label" for="auth-password">Password</label><input id="auth-password" name="password" type="password" class="text-input" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><p id="auth-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" class="button button-primary auth-submit" id="auth-submit">Sign in ${icon('arrow_forward')}</button></form><p class="auth-switch"><span id="auth-switch-copy">New here?</span> <button type="button" id="auth-switch">Create an account</button></p><div class="auth-privacy">${icon('groups')} Members can see your posts; your email stays private.</div></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
+  <section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">YOUR SPACE IS WAITING</div><h2 id="auth-title">Welcome back</h2><p id="auth-description">Sign in to pick up where you left off.</p><form id="auth-form"><div id="auth-name-wrap" hidden><label class="field-label" for="auth-name">Display name</label><input id="auth-name" name="display_name" type="text" class="text-input" maxlength="32" autocomplete="nickname" placeholder="What should members call you?" /></div><label class="field-label" for="auth-email">Email address</label><input id="auth-email" name="email" type="email" class="text-input" autocomplete="email" placeholder="you@example.com" required /><label class="field-label" for="auth-password">Password</label><input id="auth-password" name="password" type="password" class="text-input" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><p id="auth-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" class="button button-primary auth-submit" id="auth-submit">Sign in ${icon('arrow_forward')}</button></form><p class="auth-switch"><span id="auth-switch-copy">New here?</span> <button type="button" id="auth-switch">Create an account</button></p><div class="auth-privacy">${icon('groups')} Members can see your posts; your email stays private.</div><p class="auth-session-note">${icon('verified_user')} You’ll stay signed in on this device until you sign out.</p></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
   let mode = 'signin';
   document.querySelector('#auth-switch').addEventListener('click', () => {
     mode = mode === 'signin' ? 'signup' : 'signin';
@@ -355,18 +362,30 @@ function renderAuth(message = '') {
       document.querySelector('#auth-message').textContent = 'Add a display name for your community profile.';
       return;
     }
-    const result = mode === 'signin'
-      ? await supabase.auth.signInWithPassword(credentials)
-      : await supabase.auth.signUp({ ...credentials, options: { data: { display_name: displayName } } });
-    if (result.error) {
-      document.querySelector('#auth-message').textContent = result.error.message;
-      return;
-    }
-    if (mode === 'signup' && !result.data.session) {
-      document.querySelector('#auth-message').textContent = 'Check your email to confirm your account, then come back to sign in.';
-    } else {
-      user = result.data.user;
-      await loadRemoteData();
+    const submit = document.querySelector('#auth-submit');
+    const message = document.querySelector('#auth-message');
+    const originalLabel = submit.innerHTML;
+    submit.disabled = true;
+    submit.textContent = mode === 'signin' ? 'Signing in…' : 'Creating account…';
+    try {
+      const result = mode === 'signin'
+        ? await supabase.auth.signInWithPassword(credentials)
+        : await supabase.auth.signUp({ ...credentials, options: { data: { display_name: displayName } } });
+      if (result.error) {
+        message.textContent = result.error.message;
+      } else if (mode === 'signup' && !result.data.session) {
+        message.textContent = 'Check your email to confirm your account, then come back to sign in.';
+      } else {
+        user = result.data.user;
+        await loadRemoteData();
+      }
+    } catch (error) {
+      message.textContent = error.message || 'Could not connect. Check your connection and try again.';
+    } finally {
+      if (submit.isConnected) {
+        submit.disabled = false;
+        submit.innerHTML = originalLabel;
+      }
     }
   });
 }
@@ -444,14 +463,26 @@ function handleAction(action) {
   } else if (action === 'close-feedback') {
     document.querySelector('#feedback-dialog').close();
   } else if (action === 'sign-out') {
-    supabase.auth.signOut().then(({ error }) => {
-      if (error) showToast(error.message, true);
-      else { user = null; state = defaultState(); render(); }
-    });
+    signOut();
   } else if (action === 'go-calendar') {
     currentView = 'calendar';
     render();
   }
+}
+
+async function signOut() {
+  if (!supabase) return;
+  const buttons = app.querySelectorAll('[data-action="sign-out"]');
+  buttons.forEach((button) => { button.disabled = true; button.textContent = 'Signing out…'; });
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) {
+    buttons.forEach((button) => { button.disabled = false; button.textContent = 'Sign out'; });
+    showToast(`Could not sign out: ${error.message}`, true);
+    return;
+  }
+  user = null;
+  state = defaultState();
+  render();
 }
 
 async function saveDisplayName() {

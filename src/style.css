@@ -215,6 +215,11 @@ h1 span { color: var(--accent-dark); }
 .display-name-row .text-input { min-width: 0; margin-bottom: 4px; }
 .display-name-row .button { flex-shrink: 0; }
 .name-privacy { margin: 0 0 18px; color: #9aa8b5; font-size: 9px; }
+.account-session { display: grid; gap: 9px; padding: 12px; margin: 0 0 18px; border: 1px solid #e5edf5; border-radius: 11px; background: #f8fbfe; }
+.account-session > span { display: flex; align-items: flex-start; gap: 6px; color: #77889a; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.account-session > span .material-symbols-rounded { flex-shrink: 0; color: var(--accent-dark); font-size: 15px; }
+.account-session .button { justify-self: start; }
+.account-session .button .material-symbols-rounded { margin-right: 4px; vertical-align: middle; font-size: 16px; }
 .community-disclosure { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 18px; padding: 11px 13px; border: 1px solid #e1edf8; border-radius: 11px; background: #f3f8fe; color: #72879b; font-size: 10px; line-height: 1.55; }
 .community-disclosure .material-symbols-rounded { flex-shrink: 0; color: var(--accent-dark); font-size: 17px; }
 .community-feed { display: grid; gap: 15px; max-width: 850px; margin: 0 auto; }
@@ -278,6 +283,8 @@ h1 span { color: var(--accent-dark); }
 .auth-switch button { padding: 0; border: 0; background: none; color: var(--accent-dark); font-weight: 700; cursor: pointer; }
 .auth-privacy { display: flex; justify-content: center; align-items: center; gap: 5px; margin-top: 43px; color: #a0acb7; font-size: 10px; }
 .auth-privacy .material-symbols-rounded { font-size: 14px; }
+.auth-session-note { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 12px 0 0 !important; color: #a0acb7 !important; text-align: center; font-size: 10px !important; line-height: 1.5; }
+.auth-session-note .material-symbols-rounded { font-size: 14px; }
 
 @media (max-width: 1050px) {
   .sidebar { width: 220px; }
