@@ -20,7 +20,7 @@ All signed-in members can read one another's daily entries, moods, stories, disp
 ## Deploy with GitHub and Vercel
 
 1. Push the repository to GitHub.
-2. Import the repository in Vercel and set **Root Directory** to `daywell-web`.
+2. Import `ahmednirjhor29-stack/Daywell` in Vercel. The app is at the repository root, so leave **Root Directory** as `.` (the default).
 3. Use `npm run build` as the build command and `dist` as the output directory.
 4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel project environment variables, then deploy.
 5. Add the deployed site URL to Supabase **Authentication → URL Configuration** as the Site URL and an allowed redirect URL.
