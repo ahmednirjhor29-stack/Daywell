@@ -51,6 +51,8 @@ const defaultState = () => ({
 
 let state = defaultState();
 let user = null;
+let passwordRecoveryActive = false;
+let authReady = false;
 let currentView = 'calendar';
 let monthCursor = new Date(today.getFullYear(), today.getMonth(), 1);
 let toastTimer;
@@ -165,7 +167,7 @@ function render() {
           <label class="field-label" for="display-name">Name shown to Daywell members</label>
           <div class="display-name-row"><input id="display-name" class="text-input" maxlength="32" value="${escapeHtml(state.displayName)}" placeholder="Your display name" /><button type="button" class="button button-primary" data-action="save-profile">Save name</button></div>
           <p class="name-privacy">Your email address is never shown to other members.</p>
-          ${supabase ? `<div class="account-session"><span>${icon('verified_user')} Signed in as ${escapeHtml(user?.email || 'Daywell member')}. You’ll stay signed in on this device until you sign out.</span><button type="button" class="button button-quiet" data-action="sign-out">${icon('logout')} Sign out</button></div>` : ''}
+          ${supabase ? `<div class="account-session"><span>${icon('verified_user')} Signed in as ${escapeHtml(user?.email || 'Daywell member')}. You’ll stay signed in on this device until you sign out.</span><div class="account-session-actions"><button type="button" class="button button-quiet" data-action="change-password">${icon('mail')} Change password by email</button><button type="button" class="button button-quiet" data-action="sign-out">${icon('logout')} Sign out</button></div></div>` : ''}
           <div class="palette-list">${palettes.map((palette) => `<button type="button" class="palette-choice ${state.theme === palette.color ? 'selected' : ''}" data-theme="${palette.color}" aria-label="${palette.name}" title="${palette.name}"><span style="--swatch:${palette.color}"></span>${palette.name}${state.theme === palette.color ? icon('check') : ''}</button>`).join('')}</div>
         </form>
       </dialog>
@@ -338,8 +340,12 @@ function renderFeedbackView() {
 }
 
 function renderAuth(message = '') {
+  if (!supabase) {
+    app.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><span class="brand-mark">${icon('water_drop')}</span><span class="brand-name">daywell</span></a><div class="auth-copy"><div class="eyebrow">A GENTLER KIND OF JOURNAL</div><h1>Make a little room<br />for <span>your whole self.</span></h1><p>A page for every day. Notice what matters, honour how you feel, and find connection in the moments we share.</p></div></section><section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">ACCOUNT SETUP NEEDED</div><h2>Sign-in is not ready yet</h2><p class="auth-setup-message">Daywell needs its Supabase account service configured before anyone can access the journal. Ask the site owner to finish the setup.</p></div></section></main>`;
+    return;
+  }
   app.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><span class="brand-mark">${icon('water_drop')}</span><span class="brand-name">daywell</span></a><div class="auth-copy"><div class="eyebrow">A GENTLER KIND OF JOURNAL</div><h1>Make a little room<br />for <span>your whole self.</span></h1><p>A page for every day. Notice what matters, honour how you feel, and find connection in the moments we share.</p><div class="auth-quote"><span>“</span><p>You don’t have to have it all figured out. You just have to show up as you are.</p></div></div><div class="auth-art"><span class="art-sun"></span><span class="art-curve"></span><span class="art-flower">✿</span><span class="art-star">✦</span></div></section>
-  <section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">YOUR SPACE IS WAITING</div><h2 id="auth-title">Welcome back</h2><p id="auth-description">Sign in to pick up where you left off.</p><form id="auth-form"><div id="auth-name-wrap" hidden><label class="field-label" for="auth-name">Display name</label><input id="auth-name" name="display_name" type="text" class="text-input" maxlength="32" autocomplete="nickname" placeholder="What should members call you?" /></div><label class="field-label" for="auth-email">Email address</label><input id="auth-email" name="email" type="email" class="text-input" autocomplete="email" placeholder="you@example.com" required /><label class="field-label" for="auth-password">Password</label><input id="auth-password" name="password" type="password" class="text-input" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><p id="auth-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" class="button button-primary auth-submit" id="auth-submit">Sign in ${icon('arrow_forward')}</button></form><p class="auth-switch"><span id="auth-switch-copy">New here?</span> <button type="button" id="auth-switch">Create an account</button></p><div class="auth-privacy">${icon('groups')} Members can see your posts; your email stays private.</div><p class="auth-session-note">${icon('verified_user')} You’ll stay signed in on this device until you sign out.</p></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
+  <section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">YOUR SPACE IS WAITING</div><h2 id="auth-title">Welcome back</h2><p id="auth-description">Sign in to pick up where you left off.</p><form id="auth-form"><div id="auth-name-wrap" hidden><label class="field-label" for="auth-name">Display name</label><input id="auth-name" name="display_name" type="text" class="text-input" maxlength="32" autocomplete="nickname" placeholder="What should members call you?" /></div><label class="field-label" for="auth-email">Email address</label><input id="auth-email" name="email" type="email" class="text-input" autocomplete="email" placeholder="you@example.com" required /><label class="field-label" for="auth-password">Password</label><input id="auth-password" name="password" type="password" class="text-input" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><button type="button" id="forgot-password" class="auth-link">Forgot password?</button><p id="auth-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" class="button button-primary auth-submit" id="auth-submit">Sign in ${icon('arrow_forward')}</button></form><p class="auth-switch"><span id="auth-switch-copy">New here?</span> <button type="button" id="auth-switch">Create an account</button></p><div class="auth-privacy">${icon('groups')} Members can see your posts; your email stays private.</div><p class="auth-session-note">${icon('verified_user')} You’ll stay signed in on this device until you sign out.</p></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
   let mode = 'signin';
   document.querySelector('#auth-switch').addEventListener('click', () => {
     mode = mode === 'signin' ? 'signup' : 'signin';
@@ -351,8 +357,10 @@ function renderAuth(message = '') {
     document.querySelector('#auth-password').autocomplete = mode === 'signin' ? 'current-password' : 'new-password';
     document.querySelector('#auth-name-wrap').hidden = mode !== 'signup';
     document.querySelector('#auth-name').required = mode === 'signup';
+    document.querySelector('#forgot-password').hidden = mode !== 'signin';
     document.querySelector('#auth-message').textContent = '';
   });
+  document.querySelector('#forgot-password').addEventListener('click', sendPasswordReset);
   document.querySelector('#auth-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -386,6 +394,65 @@ function renderAuth(message = '') {
         submit.disabled = false;
         submit.innerHTML = originalLabel;
       }
+    }
+  });
+}
+
+async function sendPasswordReset() {
+  const emailInput = document.querySelector('#auth-email');
+  const message = document.querySelector('#auth-message');
+  const email = emailInput.value.trim();
+  if (!email) {
+    message.textContent = 'Enter the email address you used to sign up first.';
+    emailInput.focus();
+    return;
+  }
+  const button = document.querySelector('#forgot-password');
+  button.disabled = true;
+  message.textContent = 'Sending password reset email…';
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    message.textContent = error
+      ? error.message
+      : 'If an account exists for that email, we sent a password reset link. Check your inbox.';
+  } catch (error) {
+    message.textContent = error.message || 'Could not send the email. Check your connection and try again.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderPasswordUpdate(message = '') {
+  app.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><span class="brand-mark">${icon('water_drop')}</span><span class="brand-name">daywell</span></a><div class="auth-copy"><div class="eyebrow">A GENTLER KIND OF JOURNAL</div><h1>Make a little room<br />for <span>your whole self.</span></h1><p>Choose a new password to get back to your Daywell space.</p></div><div class="auth-art"><span class="art-sun"></span><span class="art-curve"></span><span class="art-flower">✿</span><span class="art-star">✦</span></div></section><section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">PASSWORD RESET</div><h2>Choose a new password</h2><p>Use at least 8 characters.</p><form id="password-update-form"><label class="field-label" for="new-password">New password</label><input id="new-password" class="text-input" type="password" autocomplete="new-password" minlength="8" required /><label class="field-label" for="confirm-password">Confirm new password</label><input id="confirm-password" class="text-input" type="password" autocomplete="new-password" minlength="8" required /><p id="password-update-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" id="password-update-submit" class="button button-primary auth-submit">Save new password ${icon('arrow_forward')}</button></form></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
+  app.querySelector('#password-update-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const password = app.querySelector('#new-password').value;
+    const confirmation = app.querySelector('#confirm-password').value;
+    const status = app.querySelector('#password-update-message');
+    const submit = app.querySelector('#password-update-submit');
+    if (password !== confirmation) {
+      status.textContent = 'The passwords do not match.';
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = 'Saving password…';
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) {
+        status.textContent = error.message;
+        submit.disabled = false;
+        submit.innerHTML = `Save new password ${icon('arrow_forward')}`;
+        return;
+      }
+      passwordRecoveryActive = false;
+      status.textContent = 'Password updated. Opening your Daywell space…';
+      user = (await supabase.auth.getUser()).data.user;
+      await loadRemoteData();
+      showToast('Your password has been changed.');
+    } catch (error) {
+      status.textContent = error.message || 'Could not update your password. Request a new reset link and try again.';
+      submit.disabled = false;
+      submit.innerHTML = `Save new password ${icon('arrow_forward')}`;
     }
   });
 }
@@ -464,6 +531,8 @@ function handleAction(action) {
     document.querySelector('#feedback-dialog').close();
   } else if (action === 'sign-out') {
     signOut();
+  } else if (action === 'change-password') {
+    sendAccountPasswordReset();
   } else if (action === 'go-calendar') {
     currentView = 'calendar';
     render();
@@ -483,6 +552,20 @@ async function signOut() {
   user = null;
   state = defaultState();
   render();
+}
+
+async function sendAccountPasswordReset() {
+  if (!user?.email) {
+    showToast('No email address is connected to this account.', true);
+    return;
+  }
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: window.location.origin });
+    if (error) showToast(`Could not send the password email: ${error.message}`, true);
+    else showToast(`Password reset link sent to ${user.email}.`);
+  } catch (error) {
+    showToast(error.message || 'Could not send the password email. Try again.', true);
+  }
 }
 
 async function saveDisplayName() {
@@ -767,32 +850,38 @@ async function loadRemoteData() {
 
 async function initialize() {
   if (!supabase) {
-    try {
-      state = loadDemoState();
-      const selected = parseDate(state.selectedDate);
-      monthCursor = new Date(selected.getFullYear(), selected.getMonth(), 1);
-    } catch (error) {
-      state = defaultState();
-      render();
-      showToast(`Saved demo data could not be read: ${error.message}`, true);
-      return;
-    }
-    render();
+    renderAuth();
     return;
   }
   renderAuth();
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      passwordRecoveryActive = true;
+      user = session?.user || null;
+      renderPasswordUpdate();
+      return;
+    }
+    if (event === 'INITIAL_SESSION' || !authReady) return;
+    user = session?.user || null;
+    if (user) loadRemoteData();
+    else {
+      state = defaultState();
+      renderAuth();
+    }
+  });
   const { data, error } = await supabase.auth.getSession();
   if (error) {
     renderAuth(`Could not start your session: ${error.message}`);
     return;
   }
+  authReady = true;
+  if (passwordRecoveryActive) {
+    renderPasswordUpdate();
+    return;
+  }
   user = data.session?.user || null;
   if (user) await loadRemoteData();
-  supabase.auth.onAuthStateChange((_event, session) => {
-    user = session?.user || null;
-    if (user) loadRemoteData();
-    else renderAuth();
-  });
+  else renderAuth();
 }
 
 initialize();
