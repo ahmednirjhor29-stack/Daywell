@@ -345,7 +345,7 @@ function renderAuth(message = '') {
     return;
   }
   app.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><span class="brand-mark">${icon('water_drop')}</span><span class="brand-name">daywell</span></a><div class="auth-copy"><div class="eyebrow">A GENTLER KIND OF JOURNAL</div><h1>Make a little room<br />for <span>your whole self.</span></h1><p>A page for every day. Notice what matters, honour how you feel, and find connection in the moments we share.</p><div class="auth-quote"><span>“</span><p>You don’t have to have it all figured out. You just have to show up as you are.</p></div></div><div class="auth-art"><span class="art-sun"></span><span class="art-curve"></span><span class="art-flower">✿</span><span class="art-star">✦</span></div></section>
-  <section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">YOUR SPACE IS WAITING</div><h2 id="auth-title">Welcome back</h2><p id="auth-description">Sign in to pick up where you left off.</p><form id="auth-form"><div id="auth-name-wrap" hidden><label class="field-label" for="auth-name">Display name</label><input id="auth-name" name="display_name" type="text" class="text-input" maxlength="32" autocomplete="nickname" placeholder="What should members call you?" /></div><label class="field-label" for="auth-email">Email address</label><input id="auth-email" name="email" type="email" class="text-input" autocomplete="email" placeholder="you@example.com" required /><label class="field-label" for="auth-password">Password</label><input id="auth-password" name="password" type="password" class="text-input" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><button type="button" id="forgot-password" class="auth-link">Forgot password?</button><p id="auth-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" class="button button-primary auth-submit" id="auth-submit">Sign in ${icon('arrow_forward')}</button></form><p class="auth-switch"><span id="auth-switch-copy">New here?</span> <button type="button" id="auth-switch">Create an account</button></p><div class="auth-privacy">${icon('groups')} Members can see your posts; your email stays private.</div><p class="auth-session-note">${icon('verified_user')} You’ll stay signed in on this device until you sign out.</p></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
+  <section class="auth-panel"><div class="auth-form-wrap"><div class="eyebrow">YOUR SPACE IS WAITING</div><h2 id="auth-title">Welcome back</h2><p id="auth-description">Sign in to pick up where you left off.</p><form id="auth-form"><div id="auth-name-wrap" hidden><label class="field-label" for="auth-name">Display name</label><input id="auth-name" name="display_name" type="text" class="text-input" maxlength="32" autocomplete="nickname" placeholder="What should members call you?" /></div><label class="field-label" for="auth-email">Email address</label><input id="auth-email" name="email" type="email" class="text-input" autocomplete="email" placeholder="you@example.com" required /><label class="field-label" for="auth-password">Password</label><input id="auth-password" name="password" type="password" class="text-input" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /><button type="button" id="forgot-password" class="auth-link">Forgot password?</button><button type="button" id="resend-confirmation" class="auth-link" hidden>Resend confirmation email</button><p id="auth-message" class="auth-message">${escapeHtml(message)}</p><button type="submit" class="button button-primary auth-submit" id="auth-submit">Sign in ${icon('arrow_forward')}</button></form><p class="auth-switch"><span id="auth-switch-copy">New here?</span> <button type="button" id="auth-switch">Create an account</button></p><div class="auth-privacy">${icon('groups')} Members can see your posts; your email stays private.</div><p class="auth-session-note">${icon('verified_user')} You’ll stay signed in on this device until you sign out.</p></div></section><div id="toast" class="toast" role="status" aria-live="polite"></div></main>`;
   let mode = 'signin';
   document.querySelector('#auth-switch').addEventListener('click', () => {
     mode = mode === 'signin' ? 'signup' : 'signin';
@@ -358,9 +358,11 @@ function renderAuth(message = '') {
     document.querySelector('#auth-name-wrap').hidden = mode !== 'signup';
     document.querySelector('#auth-name').required = mode === 'signup';
     document.querySelector('#forgot-password').hidden = mode !== 'signin';
+    document.querySelector('#resend-confirmation').hidden = true;
     document.querySelector('#auth-message').textContent = '';
   });
   document.querySelector('#forgot-password').addEventListener('click', sendPasswordReset);
+  document.querySelector('#resend-confirmation').addEventListener('click', resendSignupConfirmation);
   document.querySelector('#auth-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -378,11 +380,21 @@ function renderAuth(message = '') {
     try {
       const result = mode === 'signin'
         ? await supabase.auth.signInWithPassword(credentials)
-        : await supabase.auth.signUp({ ...credentials, options: { data: { display_name: displayName } } });
+        : await supabase.auth.signUp({
+          ...credentials,
+          options: {
+            data: { display_name: displayName },
+            emailRedirectTo: window.location.origin,
+          },
+        });
       if (result.error) {
         message.textContent = result.error.message;
+        if (mode === 'signin' && (result.error.code === 'email_not_confirmed' || /email not confirmed/i.test(result.error.message))) {
+          document.querySelector('#resend-confirmation').hidden = false;
+        }
       } else if (mode === 'signup' && !result.data.session) {
         message.textContent = 'Check your email to confirm your account, then come back to sign in.';
+        document.querySelector('#resend-confirmation').hidden = false;
       } else {
         user = result.data.user;
         await loadRemoteData();
@@ -396,6 +408,34 @@ function renderAuth(message = '') {
       }
     }
   });
+}
+
+async function resendSignupConfirmation() {
+  const emailInput = document.querySelector('#auth-email');
+  const email = emailInput.value.trim();
+  const message = document.querySelector('#auth-message');
+  const button = document.querySelector('#resend-confirmation');
+  if (!email) {
+    message.textContent = 'Enter the email address you used to sign up first.';
+    emailInput.focus();
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Sending confirmation email…';
+  try {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: window.location.origin },
+    });
+    message.textContent = error
+      ? error.message
+      : 'Confirmation email sent. Check your inbox and spam folder.';
+  } catch (error) {
+    message.textContent = error.message || 'Could not resend the email. Try again in a moment.';
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function sendPasswordReset() {
